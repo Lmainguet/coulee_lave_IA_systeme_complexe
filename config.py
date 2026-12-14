@@ -22,15 +22,15 @@ COLOR_BUTTON_HOVER = (220, 80, 50)
 COLOR_TEXT = (255, 255, 255)
 
 # Paramètres de la simulation
-ERUPTION_DURATION = 10.0
-LAVA_LIFETIME = 5.0
+ERUPTION_DURATION = 15.0
+LAVA_LIFETIME = 10.0
 
 # Refroidissement supplémentaire selon l'exposition
 COOLING_EXPOSED = 2.0
 COOLING_SURROUNDED = 1.0
 
 # Nombre de nouvelles cellules générées
-LAVA_GENERATION = 4
+LAVA_GENERATION = 50
 
 # Fréquence de calcul de l'automate
 SIMULATION_HZ = 8

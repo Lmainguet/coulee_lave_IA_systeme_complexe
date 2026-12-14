@@ -6,7 +6,7 @@ import time
 from config import *
 from terrain import generer_terrain
 from automate import Automate
-
+from physique import calculer_vitesse_lave
 
 # Initialisation de Pygame
 pygame.init()

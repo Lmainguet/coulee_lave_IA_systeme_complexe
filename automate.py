@@ -107,14 +107,20 @@ class Automate:
 
         return PROB_SIDEWAYS
 
+    
     def propager(self):
-
-        # Copie de la grille pour éviter
-        # une propagation instantanée en chaîne
         nouvelle_grille = self.grille.copy()
         nouveaux_ages = self.ages.copy()
 
         dt = 1 / SIMULATION_HZ
+        # Temps écoulé depuis le début de l'éruption
+        if self.eruption_active:
+            temps = time.time() - self.debut_eruption
+        else:
+            temps = 0
+
+        # Calcul de la vitesse de propagation
+        vitesse = self.calculer_vitesse_lave(temps)
 
         directions = [
             (-1, 0),  # Haut
@@ -123,69 +129,100 @@ class Automate:
             (0, 1)    # Droite
         ]
 
-        # Vieillissement et solidification
-        for x in range(GRID_HEIGHT):
-            for y in range(GRID_WIDTH):
-
-                if self.grille[x, y] == LAVA:
-
-                    age = self.ages[x, y] + dt
-
-                    if age >= LAVA_LIFETIME:
-                        nouvelle_grille[x, y] = ROCK
-
-                    nouveaux_ages[x, y] = age
-
-        # Propagation depuis les anciennes cellules rouges
-        positions_lave = np.argwhere(
-            self.grille == LAVA
-        )
+        # 1. Vieillissement et refroidissement de la lave
+        positions_lave = np.argwhere(self.grille == LAVA)
 
         for x, y in positions_lave:
 
-            # Une cellule qui va se solidifier
-            # ne peut plus propager
-            if self.ages[x, y] + dt >= LAVA_LIFETIME:
-                continue
+            # Compter les voisins encore rouges
+            voisins_lave = 0
 
             for dx, dy in directions:
-
                 nx = x + dx
                 ny = y + dy
 
-                # Vérifier les limites
-                if not (
-                    0 <= nx < GRID_HEIGHT
-                    and 0 <= ny < GRID_WIDTH
-                ):
+                if 0 <= nx < GRID_HEIGHT and 0 <= ny < GRID_WIDTH:
+                    if self.grille[nx, ny] == LAVA:
+                        voisins_lave += 1
+
+            # Refroidissement progressif selon l'exposition
+            if voisins_lave == 0:
+                refroidissement = 3.0
+            elif voisins_lave == 1:
+                refroidissement = 2.0
+            elif voisins_lave == 2:
+                refroidissement = 1.5
+            elif voisins_lave == 3:
+                refroidissement = 1.2
+            else:
+                refroidissement = 1.0
+
+            age = self.ages[x, y] + dt * refroidissement
+            nouveaux_ages[x, y] = age
+
+            # Solidification définitive
+            if age >= LAVA_LIFETIME:
+                nouvelle_grille[x, y] = ROCK
+
+        # 2. Propagation de la lave
+        for x, y in positions_lave:
+
+            # Une cellule qui vient de se solidifier
+            # ne peut plus propager de lave
+            if nouvelle_grille[x, y] != LAVA:
+                continue
+
+            for dx, dy in directions:
+                nx = x + dx
+                ny = y + dy
+
+                # Vérifier les limites de la grille
+                if not (0 <= nx < GRID_HEIGHT and 0 <= ny < GRID_WIDTH):
                     continue
 
-                # Le voisin doit être du terrain intact
+                # La destination doit être du terrain gris
+                # ni rouge ni déjà solidifié
                 if self.grille[nx, ny] != TERRAIN:
                     continue
 
-                # Vérifier le dénivelé
+                # Empêcher deux cellules de créer
+                # une lave au même emplacement
+                if nouvelle_grille[nx, ny] != TERRAIN:
+                    continue
+
+                # La lave ne remonte pas les pentes
                 if self.terrain[nx, ny] > self.terrain[x, y]:
                     continue
 
-                # Calculer la probabilité
+                # Probabilité selon la direction
+                # Probabilité selon la direction
                 probabilite = self.probabilite_direction(
                     x, y, dx, dy
                 )
 
-                # Décider aléatoirement
+                # Réduction progressive de la propagation
+                probabilite *= vitesse
+
                 if random.random() < probabilite:
+                    nouvelle_grille[nx, ny] = LAVA
+                    nouveaux_ages[nx, ny] = 0
+                    self.nombre_lave += 1
 
-                    if nouvelle_grille[nx, ny] == TERRAIN:
-
-                        nouvelle_grille[nx, ny] = LAVA
-                        nouveaux_ages[nx, ny] = 0
-
-                        self.nombre_lave += 1
-
-        # Mise à jour simultanée
+        # 3. Appliquer les changements
         self.grille = nouvelle_grille
         self.ages = nouveaux_ages
+
+
+    @staticmethod
+    def calculer_vitesse_lave(temps, vitesse_initiale=1.0, refroidissement=0.015):
+        """
+        Calcule la vitesse de propagation de la lave.
+
+        Plus le temps passe, plus la vitesse diminue.
+        """
+        vitesse = vitesse_initiale * np.exp(-refroidissement * temps)
+        return vitesse
+
 
     def mise_a_jour(self):
 
